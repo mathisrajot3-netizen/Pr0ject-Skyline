@@ -1,0 +1,377 @@
+<!-- ... existing code ... -->
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0xbfd8f0, 0.00028);
+
+  const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.06, 12000);
+
+  // Procedural PMREM environment map for realistic fuselage, glass & cockpit reflections
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const envScene = new THREE.Scene();
+  envScene.background = new THREE.Color(0x9ec5f0);
+  const envSky = new THREE.Mesh(
+    new THREE.SphereGeometry(20, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0x2b6cb0, side: THREE.BackSide })
+  );
+  envScene.add(envSky);
+  const envHorizon = new THREE.Mesh(
+    new THREE.RingGeometry(12, 20, 24),
+    new THREE.MeshBasicMaterial({ color: 0xe2e8f0, side: THREE.DoubleSide })
+  );
+  envHorizon.rotation.x = Math.PI / 2;
+  envScene.add(envHorizon);
+  const envRT = pmremGenerator.fromScene(envScene, 0.04);
+  scene.environment = envRT.texture;
+  pmremGenerator.dispose();
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3b4d31, 0.85);
+  scene.add(hemiLight);
+<!-- ... existing code ... -->
+  const instCanvas = document.createElement('canvas');
+  instCanvas.width = 1024;
+  instCanvas.height = 512;
+  const instCtx = instCanvas.getContext('2d');
+  const instTex = new THREE.CanvasTexture(instCanvas);
+  instTex.anisotropy = 16;
+
+  function drawBezel(ctx, x, y, r, label) {
+    ctx.save();
+    ctx.beginPath(); ctx.arc(x, y, r + 6, 0, Math.PI * 2);
+    ctx.fillStyle = '#141922'; ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#64748b'; ctx.stroke();
+
+    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#070b12'; ctx.fill();
+    if (label) {
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = 'bold 12px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(label, x, y - r * 0.44);
+    }
+    ctx.restore();
+  }
+
+  function updateCockpitPanel() {
+    const ctx = instCtx;
+    ctx.fillStyle = '#10151d';
+    ctx.fillRect(0, 0, 1024, 512);
+
+    // Subtle panel metallic sheen + warm backlit rim
+    ctx.fillStyle = '#1a2230';
+    ctx.fillRect(16, 16, 992, 480);
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(16, 16, 992, 480);
+
+    const kts = state.airspeedKts;
+    const altFt = Math.max(0, (state.pos.y - 1.55) * 3.28084);
+    const hdgDeg = ((90 - THREE.MathUtils.radToDeg(state.yaw)) % 360 + 360) % 360;
+    const vsi = state.vsiFpm;
+<!-- ... existing code ... -->
+  // Interior Cockpit Group (Panel, Glareshield, Yoke, Throttle Quadrant, Flaps, Switches, Pedals, Dome Light)
+  const cockpitInterior = new THREE.Group();
+  aircraft.add(cockpitInterior);
+
+  const panelMat = new THREE.MeshStandardMaterial({
+    map: instTex,
+    emissiveMap: instTex,
+    emissive: new THREE.Color(0xffdfa8),
+    emissiveIntensity: 0.42,
+    roughness: 0.45,
+    metalness: 0.15
+  });
+  const panelMesh = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.56), panelMat);
+  panelMesh.position.set(0.88, 0.36, 0);
+  panelMesh.rotation.y = -Math.PI / 2;
+  cockpitInterior.add(panelMesh);
+
+  // Glareshield / instrument hood
+  const glareshield = new THREE.Mesh(
+    new THREE.BoxGeometry(0.34, 0.07, 1.16),
+    new THREE.MeshStandardMaterial({ color: 0x11151c, roughness: 0.82, metalness: 0.1 })
+  );
+  glareshield.position.set(0.76, 0.65, 0);
+  cockpitInterior.add(glareshield);
+
+  // Cabin floor & side trim
+  const cabinFloor = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 1.06), darkMetalMat);
+  cabinFloor.position.set(0.05, -0.22, 0);
+  cockpitInterior.add(cabinFloor);
+
+  // Rudder pedals (left & right pilot)
+  const pedalGeo = new THREE.BoxGeometry(0.08, 0.12, 0.14);
+  [-0.24, 0.24].forEach(z => {
+    const pL = new THREE.Mesh(pedalGeo, chromeMat);
+    pL.position.set(1.06, -0.09, z - 0.09);
+    cockpitInterior.add(pL);
+    const pR = new THREE.Mesh(pedalGeo, chromeMat);
+    pR.position.set(1.06, -0.09, z + 0.09);
+    cockpitInterior.add(pR);
+  });
+
+  // Center console: Throttle quadrant, Flap lever & Avionics switches
+  const consoleBox = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.22, 0.16), darkMetalMat);
+  consoleBox.position.set(0.58, 0.04, 0);
+  cockpitInterior.add(consoleBox);
+
+  const throttleKnob = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.14, 12), redMat);
+  throttleKnob.rotation.z = Math.PI / 2;
+  throttleKnob.position.set(0.62, 0.18, -0.04);
+  cockpitInterior.add(throttleKnob);
+
+  const flapLever = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.03), chromeMat);
+  flapLever.position.set(0.52, 0.18, 0.05);
+  cockpitInterior.add(flapLever);
+
+  for (let i = 0; i < 4; i++) {
+    const sw = new THREE.Mesh(
+      new THREE.BoxGeometry(0.025, 0.04, 0.02),
+      new THREE.MeshBasicMaterial({ color: i < 2 ? 0x38bdf8 : 0xfbbf24 })
+    );
+    sw.position.set(0.84, 0.56, -0.32 + i * 0.065);
+    cockpitInterior.add(sw);
+  }
+
+  // Subtle warm cabin dome light (boosted at dusk/night)
+  const cabinLight = new THREE.PointLight(0xffd28a, 0.65, 3.2);
+  cabinLight.position.set(0.28, 0.68, 0);
+  cockpitInterior.add(cabinLight);
+
+  const yokeGroup = new THREE.Group();
+  yokeGroup.position.set(0.58, 0.24, -0.24);
+  const yokeShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.36, 10), darkMetalMat);
+  yokeShaft.rotation.z = Math.PI / 2;
+  yokeShaft.position.x = 0.14;
+  yokeGroup.add(yokeShaft);
+  const yokeRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.018, 8, 18, Math.PI * 1.45), darkMetalMat);
+  yokeRim.rotation.y = Math.PI / 2;
+  yokeRim.rotation.x = Math.PI * 0.28;
+  yokeGroup.add(yokeRim);
+  cockpitInterior.add(yokeGroup);
+<!-- ... existing code ... -->
+    if (t < 5.2 || t > 19.6) {
+      // Night
+      skyUniforms.topColor.value.setHex(0x040914);
+      skyUniforms.bottomColor.value.setHex(0x0d1b2a);
+      sunLight.intensity = 0.22;
+      hemiLight.intensity = 0.22;
+      cabinLight.intensity = 1.65;
+      panelMat.emissiveIntensity = 0.95;
+      scene.fog.color.setHex(0x0d1b2a);
+      edgeLightMat.color.setHex(0xffe082);
+    } else if (isSunset) {
+      // Golden Hour
+      skyUniforms.topColor.value.setHex(0x1e3a5f);
+      skyUniforms.bottomColor.value.setHex(0xfb923c);
+      sunLight.intensity = 1.15;
+      sunLight.color.setHex(0xffb36b);
+      hemiLight.intensity = 0.52;
+      cabinLight.intensity = 1.15;
+      panelMat.emissiveIntensity = 0.72;
+      scene.fog.color.setHex(0xe89b6d);
+      edgeLightMat.color.setHex(0xffe082);
+    } else {
+      // Day
+      skyUniforms.topColor.value.setHex(0x1f62b8);
+      skyUniforms.bottomColor.value.setHex(0xd2e6f7);
+      sunLight.intensity = 1.85;
+      sunLight.color.setHex(0xfff5e4);
+      hemiLight.intensity = 0.85;
+      cabinLight.intensity = 0.65;
+      panelMat.emissiveIntensity = 0.42;
+      scene.fog.color.setHex(0xbfd8f0);
+      edgeLightMat.color.setHex(0xdbeafe);
+    }
+<!-- ... existing code ... -->
+    if (gp.connected) {
+      if (Math.abs(gp.pitch) > 0) pitchIn = gp.pitch;
+      if (Math.abs(gp.roll) > 0) rollIn = gp.roll;
+      if (gp.throttleCmd > 0.04) {
+        state.throttle = Math.min(1, state.throttle + gp.throttleCmd * dt * 0.85);
+        // Auto-release parking brake when pilot firmly applies throttle on runway
+        if (state.onGround && state.brakesOn && gp.throttleCmd > 0.35) {
+          state.brakesOn = false;
+          showToast('Frein de parking libéré (R2)');
+        }
+      }
+      if (state.onGround && gp.brakeCmd > 0.55 && state.airspeedKts > 1) {
+        state.vel.multiplyScalar(Math.max(0, 1 - dt * gp.brakeCmd * 1.8));
+      }
+    }
+
+    if (k['KeyE']) {
+      state.throttle = Math.min(1, state.throttle + dt * 0.7);
+      if (state.onGround && state.brakesOn && state.throttle > 0.25) {
+        state.brakesOn = false;
+        showToast('Frein de parking libéré (Gaz)');
+      }
+    }
+    if (k['KeyA']) state.throttle = Math.max(0, state.throttle - dt * 0.65);
+
+    // Smooth engine RPM
+    const targetRpm = 650 + state.throttle * 2050;
+    state.rpm += (targetRpm - state.rpm) * Math.min(1, dt * 3.2);
+
+    // Smooth flap animation
+    const targetFlap = FLAP_STEPS[state.flapIndex];
+    state.flapAngle += (targetFlap - state.flapAngle) * Math.min(1, dt * 2.5);
+
+    // Forward/Up/Right vectors
+    euler.set(0, state.yaw, 0, 'YXZ');
+    const qYaw = new THREE.Quaternion().setFromEuler(euler);
+    const qPitch = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), state.pitch);
+    const qRoll = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), state.roll);
+    const qTotal = qYaw.clone().multiply(qPitch).multiply(qRoll);
+
+    const forward = new THREE.Vector3(1, 0, 0).applyQuaternion(qTotal);
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(qTotal);
+    const right = new THREE.Vector3(0, 0, 1).applyQuaternion(qTotal);
+
+    // Speed & airspeed
+    const speedMs = state.vel.length();
+    const fwdSpeed = state.vel.dot(forward);
+    state.airspeedKts = Math.max(0, speedMs * 1.94384);
+
+    // Aerodynamic forces (tuned so Cessna 172 accelerates cleanly past 55 kt and climbs to 120+ kt)
+    const mass = 1043; // kg (Cessna 172 gross)
+    const gravity = new THREE.Vector3(0, -9.81 * mass, 0);
+
+    // Thrust with propeller efficiency curve
+    const propEff = THREE.MathUtils.clamp(1.18 - speedMs * 0.008, 0.68, 1.18);
+    const thrustMag = state.throttle * 5400 * propEff; // Newtons
+    const thrust = forward.clone().multiplyScalar(thrustMag);
+
+    // Lift (includes ground-effect assist near runway & realistic climb lift)
+    const agl = Math.max(0, state.pos.y - 1.55);
+    const groundEffect = 1.0 + 0.28 * Math.exp(-agl / 4.5);
+    const flapLiftBonus = 1.0 + (state.flapAngle / 30) * 0.34;
+    const stallKts = 44 - (state.flapAngle / 30) * 7;
+    state.stalling = (!state.onGround && state.airspeedKts < stallKts && state.pitch > 0.14);
+    const aoaLift = 0.52 + Math.max(-0.25, Math.sin(state.pitch) * 2.1);
+    const liftMag = 0.5 * 1.225 * (speedMs * speedMs) * 16.2 * aoaLift * flapLiftBonus * groundEffect * (state.stalling ? 0.4 : 0.26);
+    const lift = up.clone().multiplyScalar(Math.min(liftMag, 38000));
+
+    // Drag (low rolling resistance on runway so rotation happens cleanly ~52-55 kt)
+    const dragCoeff = state.onGround ? (0.014 + (state.flapAngle / 30) * 0.02) : (0.022 + (state.flapAngle / 30) * 0.032);
+    const dragMag = 0.5 * 1.225 * (speedMs * speedMs) * 16.2 * dragCoeff;
+    const drag = speedMs > 0.1 ? state.vel.clone().normalize().multiplyScalar(-dragMag) : new THREE.Vector3();
+
+    // Total acceleration
+    const force = new THREE.Vector3().add(gravity).add(thrust).add(lift).add(drag);
+    const acc = force.divideScalar(mass);
+
+    // Ground handling & friction
+    if (state.onGround) {
+      if (state.brakesOn) {
+        state.vel.multiplyScalar(Math.max(0, 1 - dt * 2.4));
+      } else {
+        state.vel.multiplyScalar(Math.max(0, 1 - dt * 0.025));
+      }
+      // Nose-wheel steering at ground speed
+      state.yaw -= rollIn * Math.min(1, speedMs / 12) * dt * 0.72;
+      state.roll *= 0.85;
+      // Align velocity loosely with nose on ground
+      if (fwdSpeed >= 0) {
+        const horizSpeed = Math.hypot(state.vel.x, state.vel.z);
+        state.vel.x = Math.cos(state.yaw) * horizSpeed;
+        state.vel.z = -Math.sin(state.yaw) * horizSpeed;
+      }
+    }
+
+    // Integrate velocity & position
+    state.vel.addScaledVector(acc, dt);
+    state.pos.addScaledVector(state.vel, dt);
+
+    // Ground collision / touchdown (rotate off runway around 52-55 kt)
+    const groundY = 1.55;
+    if (state.pos.y <= groundY) {
+      state.pos.y = groundY;
+      if (state.vel.y < -6.5) {
+        showToast('Atterrissage dur !');
+      } else if (!state.onGround && state.airspeedKts > 15) {
+        showToast('Touchdown ! FREIN = ESPACE');
+      }
+      if (state.vel.y < 0) state.vel.y = 0;
+      state.onGround = true;
+      state.pitch = Math.max(-0.02, Math.min(0.22, state.pitch + pitchIn * dt * 0.95));
+      if (pitchIn > 0 && state.airspeedKts >= 52 && state.throttle > 0.55) {
+        state.vel.y = Math.max(state.vel.y, 2.4 + pitchIn * 1.8);
+        state.onGround = false;
+      }
+    } else {
+      state.onGround = false;
+      // In-flight rotational control
+      const ctrlAuth = THREE.MathUtils.clamp(state.airspeedKts / 52, 0.35, 1.2);
+      state.pitch = THREE.MathUtils.clamp(state.pitch + pitchIn * dt * 0.82 * ctrlAuth, -0.75, 0.75);
+      state.roll = THREE.MathUtils.clamp(state.roll + rollIn * dt * 1.15 * ctrlAuth, -1.1, 1.1);
+      // Natural banking turn
+      state.yaw -= Math.sin(state.roll) * dt * 0.42;
+      if (state.stalling) state.pitch -= dt * 0.45;
+      // Slight self-leveling when no roll input
+      if (rollIn === 0) state.roll *= (1 - dt * 0.35);
+    }
+<!-- ... existing code ... -->
+    // Animate Cockpit Yoke, Throttle & Flap Lever
+    yokeGroup.rotation.x = state.roll * 0.65;
+    yokeGroup.position.x = 0.58 - pitchIn * 0.08;
+    throttleKnob.position.x = 0.55 + state.throttle * 0.16;
+    flapLever.rotation.z = -THREE.MathUtils.degToRad(state.flapAngle) * 0.8;
+<!-- ... existing code ... -->
+    if (state.cameraIndex === 0) {
+      // 1. Cockpit View (Pilot eye ahead of seats, clear of roof/visor obstructions)
+      windShield.visible = false;
+      cabinRoof.visible = false;
+      const eyeOffset = new THREE.Vector3(0.26, 0.56, -0.22).applyQuaternion(q);
+      camera.position.copy(pos).add(eyeOffset);
+      const lookDir = new THREE.Vector3(
+        Math.cos(state.cockpitYaw) * Math.cos(state.cockpitPitch),
+        Math.sin(state.cockpitPitch),
+        Math.sin(state.cockpitYaw) * Math.cos(state.cockpitPitch)
+      ).applyQuaternion(q);
+      camLook.copy(camera.position).add(lookDir);
+      camera.up.copy(up);
+      camera.lookAt(camLook);
+    } else {
+      windShield.visible = true;
+      cabinRoof.visible = true;
+      if (state.cameraIndex === 1) {
+        // 2. Rear Chase
+        camera.up.set(0, 1, 0);
+        camTarget.copy(pos).addScaledVector(fwd, -14.0).add(new THREE.Vector3(0, 4.1, 0));
+        camera.position.lerp(camTarget, Math.min(1, dt * 6.5));
+        camLook.copy(pos).addScaledVector(fwd, 5.5).add(new THREE.Vector3(0, 0.6, 0));
+        camera.lookAt(camLook);
+      } else if (state.cameraIndex === 2) {
+        // 3. Front Exterior
+        camera.up.set(0, 1, 0);
+        camTarget.copy(pos).addScaledVector(fwd, 11.5).add(new THREE.Vector3(0, 2.0, 2.6));
+        camera.position.lerp(camTarget, Math.min(1, dt * 6.5));
+        camLook.copy(pos).add(new THREE.Vector3(0, 0.5, 0));
+        camera.lookAt(camLook);
+      } else if (state.cameraIndex === 3) {
+        // 4. Side Profile
+        camera.up.set(0, 1, 0);
+        camTarget.copy(pos).addScaledVector(right, 13.5).add(new THREE.Vector3(0, 2.2, 0));
+        camera.position.lerp(camTarget, Math.min(1, dt * 6.5));
+        camLook.copy(pos).add(new THREE.Vector3(0, 0.4, 0));
+        camera.lookAt(camLook);
+      } else if (state.cameraIndex === 4) {
+        // 5. Free Orbit
+        camera.up.set(0, 1, 0);
+        const ox = Math.cos(state.orbitYaw) * Math.cos(state.orbitPitch) * state.orbitDist;
+        const oy = Math.sin(state.orbitPitch) * state.orbitDist;
+        const oz = Math.sin(state.orbitYaw) * Math.cos(state.orbitPitch) * state.orbitDist;
+        camera.position.lerp(new THREE.Vector3(pos.x + ox, Math.max(0.8, pos.y + oy), pos.z + oz), Math.min(1, dt * 8));
+        camera.lookAt(pos);
+      } else if (state.cameraIndex === 5) {
+        // 6. Top-Down Tactical
+        camera.up.set(0, 0, -1);
+        camera.position.lerp(new THREE.Vector3(pos.x, pos.y + 48, pos.z), Math.min(1, dt * 6.5));
+        camera.lookAt(pos);
+      }
+    }
+  }
+<!-- ... existing code ... -->
